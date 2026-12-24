@@ -14,6 +14,11 @@ El manual original está en [README.honeydew.md](README.honeydew.md). No tiene r
    - `PanchitoStudio-ios`: IPA sin firmar; instálalo con AltStore, SideStore o Sideloadly (experimental).
    - `PanchitoStudio-windows-x64`: descomprime y abre `PanchitoStudio.exe`.
 
+## Publicar en Releases
+
+En **Actions → Build → Run workflow**, marca **Subir los archivos a Releases**. La etiqueta es opcional. Cuando terminan
+las compilaciones, el APK, el IPA y el ZIP de Windows quedan en **Releases**.
+
 ## Cambios respecto a Honeydew
 
 Al importar un `.flp`:
