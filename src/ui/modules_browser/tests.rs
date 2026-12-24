@@ -66,6 +66,7 @@ const SPEC: &[(&str, &[&str])] = &[
             "Chorus",
             "Flanger",
             "Half Time",
+            "PitcherSynth",
             "Modulator",
             "MultiFX",
             "Phaser",
@@ -177,7 +178,12 @@ fn every_current_effect_is_listed_once_and_legacy_ids_never() {
     listed_sorted.sort();
     let current: Vec<u16> = (params::modules().chain(&params::LEMON_MODULES))
         .chain([&params::DYNAMIC_EQ, &params::MODULATOR])
-        .chain([&params::DE_ESSER, &params::DENOISE, &params::HALF_TIME])
+        .chain([
+            &params::DE_ESSER,
+            &params::DENOISE,
+            &params::HALF_TIME,
+            &params::PITCHER_SYNTH,
+        ])
         .filter(|m| !m.legacy)
         .map(|m| m.id)
         .collect();
@@ -962,6 +968,7 @@ fn top_level_lists_the_actions_then_the_instruments_then_the_effects_each_by_typ
             "De-esser",
             "Denoise",
             "Half Time",
+            "PitcherSynth",
             "Lemon Balance",
             "Lemon Chorus",
             "Lemon Delay",

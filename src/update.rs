@@ -36,10 +36,10 @@ use crate::content::install::{self, Progress, SHIPPED_RELEASE};
 /// The project's GitHub repository.
 pub const REPO: &str = "panchitomanriquezxdxd/PanchitoStudio";
 /// Its latest release, in GitHub's API.
-const LATEST: &str = "https://api.github.com/repos/panchitomanriquezxdxd/PanchitoStudio/releases/latest";
+const LATEST: &str =
+    "https://api.github.com/repos/panchitomanriquezxdxd/PanchitoStudio/releases/latest";
 /// Its sound library releases' tags (`sounds-<version>`), each made when its release is published.
-const SOUNDS_TAGS: &str =
-    "https://api.github.com/repos/panchitomanriquezxdxd/PanchitoStudio/git/matching-refs/tags/sounds-";
+const SOUNDS_TAGS: &str = "https://api.github.com/repos/panchitomanriquezxdxd/PanchitoStudio/git/matching-refs/tags/sounds-";
 /// An automatic check asks GitHub at most this often, in seconds; `Check now` at most once a [`MANUAL_EVERY`].
 const CHECK_EVERY: u64 = 6 * 3600;
 const MANUAL_EVERY: u64 = 60;

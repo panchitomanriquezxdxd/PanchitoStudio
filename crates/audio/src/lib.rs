@@ -32,6 +32,7 @@ pub mod note_effects;
 pub mod ogg_writer;
 pub mod pitcher;
 pub mod pitcher2;
+pub mod pitcher_synth;
 pub mod playback;
 mod reverbs;
 pub mod sample;
@@ -111,6 +112,7 @@ pub fn effect_info(id: u16) -> Option<EffectInfo> {
         de_esser::DE_ESSER => ("De-esser", de_esser::PARAMS),
         denoise::DENOISE => ("Denoise", denoise::PARAMS),
         half_time::HALF_TIME => ("Half Time", half_time::PARAMS),
+        pitcher_synth::PITCHER_SYNTH => ("PitcherSynth", pitcher_synth::PARAMS),
         _ => return None,
     };
     Some(EffectInfo {
@@ -547,6 +549,14 @@ impl AudioEffect {
                     Processor::Denoise(Box::new(state)),
                 )
             }
+            pitcher_synth::PITCHER_SYNTH => {
+                let state =
+                    pitcher_synth::PitcherSynthState::new(&pitcher_synth::DEFAULTS, sample_rate);
+                (
+                    pitcher_synth::DEFAULTS.to_vec(),
+                    Processor::PitcherSynth(Box::new(state)),
+                )
+            }
             half_time::HALF_TIME => {
                 let state = half_time::HalfTimeState::new(&half_time::DEFAULTS, sample_rate);
                 (
@@ -624,6 +634,7 @@ impl AudioEffect {
             Processor::Pitcher2(state) => state.latency_samples(),
             Processor::LemonLimiter(state) => state.latency(),
             Processor::Denoise(state) => state.latency(),
+            Processor::PitcherSynth(state) => state.latency_samples(),
             _ => 0,
         }
     }
@@ -1020,6 +1031,7 @@ enum Processor {
     DeEsser(Box<de_esser::DeEsserState>),
     Denoise(Box<denoise::DenoiseState>),
     HalfTime(Box<half_time::HalfTimeState>),
+    PitcherSynth(Box<pitcher_synth::PitcherSynthState>),
     Monitor,
 }
 
@@ -1066,6 +1078,7 @@ impl Processor {
             Self::DeEsser(state) => state.refresh(params, sample_rate),
             Self::Denoise(state) => state.refresh(params, sample_rate),
             Self::HalfTime(state) => state.refresh(params, sample_rate),
+            Self::PitcherSynth(state) => state.refresh(params, sample_rate),
             Self::Monitor => {}
         }
     }
@@ -1146,6 +1159,7 @@ impl Processor {
             Self::DeEsser(state) => state.process_frame(l, r),
             Self::Denoise(state) => state.process_frame(l, r),
             Self::HalfTime(state) => state.process_frame(l, r),
+            Self::PitcherSynth(state) => state.process_frame(l, r),
             Self::Monitor => (l, r),
         }
     }
@@ -1207,6 +1221,7 @@ impl Processor {
             Self::DeEsser(state) => state.reset(),
             Self::Denoise(state) => state.reset(),
             Self::HalfTime(state) => state.reset(),
+            Self::PitcherSynth(state) => state.reset(),
             Self::Monitor => {}
         }
     }
