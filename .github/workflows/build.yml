@@ -68,25 +68,6 @@ jobs:
           path: dist/*.apk
           compression-level: 0
 
-  ios:
-    name: IPA sin firmar (iOS 14+)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: tools/fetch-sounds.sh
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-ios
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: ios
-      - run: tools/ios-dist.sh PanchitoStudio-ios
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PanchitoStudio-ios
-          path: target/PanchitoStudio-ios.ipa
-          compression-level: 0
-
   windows:
     name: Windows x64
     runs-on: windows-latest
@@ -118,7 +99,7 @@ jobs:
   release:
     name: Publicar en Releases
     if: github.event_name == 'workflow_dispatch' && inputs.release
-    needs: [test, android, ios, windows]
+    needs: [test, android, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -133,7 +114,7 @@ jobs:
           TAG: ${{ inputs.tag || format('build-{0}', github.run_number) }}
         run: |
           mkdir dist
-          cp artifacts/PanchitoStudio-android/*.apk artifacts/PanchitoStudio-ios/*.ipa dist/
+          cp artifacts/PanchitoStudio-android/*.apk dist/
           (cd artifacts/PanchitoStudio-windows-x64 && zip -qr ../../dist/PanchitoStudio-windows-x64.zip .)
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
