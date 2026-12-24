@@ -17,9 +17,12 @@
 //! sound; any other plugin plays the closest sound of ours, guessed from its channel's and plugin's names
 //! ([`gm::stand_in`]), and is named in [`Imported::notices`]. A muted channel stays muted.
 //!
-//! Lossy: plugin states other than 3x Osc's, mixer routing, sends and insert levels, effect settings (a kept effect
-//! starts at its defaults), audio clips' stretching and fades, other layer channels, automation of anything but
-//! channel volume and pan, note fine pitch, release, mod X/Y and colour groups, playlist track names and markers.
+//! **Mixer.** An insert's fader, pan and on switch move the channels routed to it; a slot's on switch and mix go to
+//! the module that replaces its effect. Playlist time markers become sections.
+//!
+//! Lossy: plugin states other than 3x Osc's, mixer routing and sends, effect settings (a kept effect starts at its
+//! defaults), audio clips' stretching and fades, other layer channels, automation of anything but channel volume and
+//! pan, note fine pitch, release, mod X/Y and colour groups, playlist track names.
 
 use std::collections::{HashMap, HashSet};
 
@@ -103,12 +106,14 @@ pub fn import(bytes: &[u8], factory: &Factory) -> Result<Imported, String> {
     built.channels();
     built.clips();
     built.audio_clips();
+    built.markers();
     if major.is_some_and(|m| m >= 9) {
         built.automation();
     }
     let (channels, samples) = built.instruments(factory, &mut notices);
     if major.is_some_and(|m| m >= 9) {
         built.effects(&channels, &mut notices);
+        built.mixer_levels(&channels);
     }
     Ok(Imported {
         song,
@@ -258,6 +263,15 @@ struct Effect {
     wrapper: Option<Vec<u8>>,
     /// FL's own effect as Lemon Studio's ([`lemon_of`]).
     lemon: Option<(u16, Option<Vec<f32>>)>,
+    /// Its slot on the insert, 0..10.
+    slot: u16,
+}
+
+/// A playlist time marker.
+struct Marker {
+    arrangement: u16,
+    pos: u32,
+    name: String,
 }
 
 /// What the event stream holds.
@@ -275,6 +289,11 @@ struct Project {
     /// Automation channel → the targets it drives.
     links: Vec<(u16, u32)>,
     effects: Vec<Effect>,
+    markers: Vec<Marker>,
+    /// Event 225's parameter records: (id, location) → value.
+    mixer: HashMap<(u8, u16), i32>,
+    /// The inserts whose track is switched off (event 236).
+    off_inserts: HashSet<i32>,
     /// What a record layout could not read.
     unread: Vec<String>,
     /// The Layers that are key splits ([`Project::splits`]), and their children that have no notes of their own.
@@ -317,6 +336,7 @@ impl Project {
         let mut pattern: Option<u16> = None;
         let mut arrangement = 0u16;
         let (mut insert, mut pending) = (0i32, None::<Pending>);
+        let mut in_marker = false;
         for e in events {
             match e.id {
                 id::TEMPO => p.tempo = Some(f64::from(int(e)) / 1000.0),
@@ -356,6 +376,25 @@ impl Project {
                     }
                 }
                 id::PL_TRACK | id::PL_NAME => region = region.max_rest(),
+                // The top byte is the marker's kind: 0 is a plain marker (others are loops, the length
+                // marker or time signature changes).
+                MARKER_POS => {
+                    let v = int(e);
+                    in_marker = v >> 24 == 0;
+                    if in_marker {
+                        p.markers.push(Marker {
+                            arrangement,
+                            pos: v & 0x00FF_FFFF,
+                            name: String::new(),
+                        });
+                    }
+                }
+                MARKER_NAME if in_marker => {
+                    if let Some(marker) = p.markers.last_mut() {
+                        marker.name = txt(e);
+                    }
+                    in_marker = false;
+                }
                 id::AUTO_LINK => {
                     let d = e.data().unwrap_or_default();
                     if d.len() >= 12 && d[0] == 0 && d[1] == 0 {
@@ -385,6 +424,22 @@ impl Project {
                 | 95 => {
                     region = Region::Mixer;
                     match e.id {
+                        id::MX_PARAMS => {
+                            for r in e.data().unwrap_or_default().as_chunks::<12>().0 {
+                                if r[5] == MX_KIND_PARAM {
+                                    let loc = u16::from_le_bytes([r[6], r[7]]);
+                                    let v = i32::from_le_bytes([r[8], r[9], r[10], r[11]]);
+                                    p.mixer.insert((r[4], loc), v);
+                                }
+                            }
+                        }
+                        // A short (FL 10 and 11) record holds no flags.
+                        id::MX_FLAGS => {
+                            let d = e.data().unwrap_or_default();
+                            if d.len() >= 8 && d[4] & MX_FLAG_ON == 0 {
+                                p.off_inserts.insert(insert);
+                            }
+                        }
                         id::MX_SLOT => {
                             if let Some(plugin) = pending.take().filter(|p| !p.name.is_empty()) {
                                 let name = match plugin.name.as_str() {
@@ -403,6 +458,7 @@ impl Project {
                                     name,
                                     wrapper,
                                     lemon,
+                                    slot: int(e) as u16,
                                 });
                             }
                         }
@@ -870,6 +926,63 @@ impl Build<'_> {
         }
     }
 
+    /// The current arrangement's time markers as sections: each runs to the next, the last to the song's end.
+    fn markers(&mut self) {
+        let project = self.project;
+        let current = project.current_arrangement.unwrap_or(0);
+        let mut markers: Vec<&Marker> = (project.markers.iter())
+            .filter(|m| m.arrangement == current)
+            .collect();
+        markers.sort_by_key(|m| m.pos);
+        let end = (project.playlist().iter())
+            .map(|i| i.pos.saturating_add(i.len))
+            .max()
+            .unwrap_or(0);
+        let bar = f64::from(self.song.time_sig.bar_beats()) * self.ppq;
+        for (n, marker) in markers.iter().enumerate() {
+            let next = match markers.get(n + 1) {
+                Some(next) => next.pos,
+                None => end.max(marker.pos.saturating_add(bar as u32)),
+            };
+            let (start, stop) = (
+                self.ticks(f64::from(marker.pos)),
+                self.ticks(f64::from(next)),
+            );
+            if stop <= start {
+                continue;
+            }
+            let i = self.song.section_at(start, stop);
+            if !marker.name.is_empty() {
+                self.song.sections[i].name.clone_from(&marker.name);
+            }
+        }
+    }
+
+    /// Each insert's fader, pan and on switch, applied to the channels routed to it (insert 0: the master).
+    fn mixer_levels(&mut self, pairs: &[(usize, usize)]) {
+        let project = self.project;
+        let routed = (pairs.iter())
+            .map(|&(i, n)| (i, project.channels[n].insert.unwrap_or(0)))
+            .filter(|&(_, insert)| insert > 0);
+        for (i, insert) in std::iter::once((0, 0)).chain(routed) {
+            let channel = &mut self.song.channels[i];
+            if project.off_inserts.contains(&insert) {
+                channel.params.0[2] = 1.0;
+            }
+            let loc = insert_location(insert, 0);
+            let fader = loc.and_then(|l| project.mixer.get(&(MX_VOLUME, l)));
+            if let Some(&fader) = fader
+                && fader != MX_UNITY
+            {
+                channel.params.0[0] = faded(channel.params.0[0], fader);
+            }
+            if let Some(&pan) = loc.and_then(|l| project.mixer.get(&(MX_PAN, l))) {
+                let moved = channel.params.0[1] + pan.clamp(-6400, 6400) as f32 / 12800.0;
+                channel.params.0[1] = moved.clamp(0.0, 1.0);
+            }
+        }
+    }
+
     /// Automation clips of a channel's volume or pan: a Level or Pan lane on that channel, its points stepped as FL
     /// draws them only at its points (no curve shapes).
     fn automation(&mut self) {
@@ -1039,6 +1152,7 @@ impl Build<'_> {
                 if let Some(plugin) = wrapped.filter(crate::plugins::installed) {
                     for &c in &channels {
                         plugin_module(self.song, c, PLUGIN_EFFECT, plugin.clone());
+                        slot_settings(project, self.song, c, effect);
                     }
                     continue;
                 }
@@ -1049,6 +1163,7 @@ impl Build<'_> {
                         if let (Some(module), Some(params)) = (rack.get_mut(id), params) {
                             module.params.clone_from(params);
                         }
+                        slot_settings(project, self.song, c, effect);
                     }
                     if params.is_none() {
                         let ours =
@@ -1064,6 +1179,7 @@ impl Build<'_> {
                     Some((type_id, ours)) => {
                         for &c in &channels {
                             self.song.channels[c].rack.add(type_id);
+                            slot_settings(project, self.song, c, effect);
                         }
                         notices.push(format!("{where_}: {} as {ours}", effect.name));
                     }
@@ -1075,6 +1191,41 @@ impl Build<'_> {
 }
 
 /// A pattern's loop: its length box, else whole bars over its notes (at least one).
+/// Where insert `insert`'s slot `slot` keeps its parameter records (event 225).
+fn insert_location(insert: i32, slot: u16) -> Option<u16> {
+    let insert = u16::try_from(insert).ok().filter(|&i| i < 500)?;
+    Some(0x7000 + insert * 64 + slot.min(63))
+}
+
+/// The slot's on switch and mix level, onto the module just added last to channel `c`'s rack.
+fn slot_settings(project: &Project, song: &mut Song, c: usize, effect: &Effect) {
+    let Some(loc) = insert_location(effect.insert, effect.slot) else {
+        return;
+    };
+    let Some(module) = song.channels[c].rack.modules.last_mut() else {
+        return;
+    };
+    if project.mixer.get(&(MX_SLOT_ON, loc)) == Some(&0)
+        && let Some(enable) = module.params.first_mut()
+    {
+        *enable = 0.0;
+    }
+    if let Some(&mix) = project.mixer.get(&(MX_SLOT_MIX, loc)) {
+        module.common.0[1] = (mix as f32 / 12800.0).clamp(0.0, 1.0);
+    }
+}
+
+/// Level `level` moved by the insert fader `fader` (0..=16000, 12800 = 0 dB), on FL's fader curve `(11^x - 1) / 10`.
+fn faded(level: f32, fader: i32) -> f32 {
+    if fader <= 0 || level <= 0.0 {
+        return 0.0;
+    }
+    let x = f64::from(fader.min(16000)) / f64::from(MX_UNITY);
+    let gain = (11f64.powf(x) - 1.0) / 10.0;
+    let db = 66.0 * f64::from(level).powf(0.6) - 60.0 + 20.0 * gain.log10();
+    crate::content::kits::level(db.clamp(-60.0, 6.0) as f32).clamp(0.0, 1.0)
+}
+
 fn pattern_len(pattern: &Pattern, bar: f64) -> f64 {
     if let Some(len) = pattern.length {
         return f64::from(len);
@@ -1153,9 +1304,21 @@ fn hue(bgr: u32) -> Option<f32> {
     Some(h / 6.0)
 }
 
+const MARKER_POS: u8 = 148;
+const MARKER_NAME: u8 = 205;
+/// A parameter record's kind, and the ids of a slot's switch and mix and an insert's fader and pan.
+const MX_KIND_PARAM: u8 = 0x1F;
+const MX_SLOT_ON: u8 = 0;
+const MX_SLOT_MIX: u8 = 1;
+const MX_VOLUME: u8 = 0xC0;
+const MX_PAN: u8 = 0xC1;
+const MX_UNITY: i32 = 12800;
+/// Event 236's "track on" bit.
+const MX_FLAG_ON: u8 = 0x08;
+
 /// FL effects by name word, and ours: what a mixer insert's effect becomes.
 const EFFECTS: &[(&[&str], u16, &str)] = &[
-    (&["multiband"], 36, "Multiband Compressor"),
+    (&["multiband", "ott"], 36, "Multiband Compressor"),
     (
         &["reverb", "reeverb", "verb", "room", "hall", "plate"],
         35,

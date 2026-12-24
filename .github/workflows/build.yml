@@ -1,0 +1,107 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Tests de FLP
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.91.0
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libclang-dev
+      - run: cargo test --locked --lib flp
+
+  android:
+    name: APK universal (armeabi-v7a + arm64-v8a)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/fetch-sounds.sh
+      - uses: dtolnay/rust-toolchain@1.91.0
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-arm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          sudo apt-get update && sudo apt-get install -y libclang-dev
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.0.13004108'
+          cargo install cargo-ndk --version 4.1.2 --locked
+      # La clave de depuración se guarda en caché para que una versión nueva se instale sobre la anterior.
+      - uses: actions/cache@v4
+        with:
+          path: android/debug.keystore
+          key: debug-keystore-v1
+      - run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"
+          tools/android-dist.sh
+          mkdir dist
+          cp target/honeydew-android-*-arm-debug.apk dist/PanchitoStudio-android-universal.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PanchitoStudio-android
+          path: dist/*.apk
+          compression-level: 0
+
+  ios:
+    name: IPA sin firmar (iOS 14+)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/fetch-sounds.sh
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios
+      - run: tools/ios-dist.sh PanchitoStudio-ios
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PanchitoStudio-ios
+          path: target/PanchitoStudio-ios.ipa
+          compression-level: 0
+
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/fetch-sounds.sh
+        shell: bash
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: libclang
+        shell: pwsh
+        run: |
+          $llvm = 'C:\Program Files\LLVM\bin'
+          if (-not (Test-Path "$llvm\libclang.dll")) { choco install llvm -y --no-progress }
+          "LIBCLANG_PATH=$llvm" >> $env:GITHUB_ENV
+      - run: cargo build --release --locked --bins
+      - shell: bash
+        run: |
+          mkdir dist
+          cp target/release/honeydew-native.exe dist/PanchitoStudio.exe
+          cp target/release/honeydew-import.exe README.md LICENSE dist/
+          cat sounds/honeydew-sounds.zip.[0-9][0-9][0-9] > target/sounds.zip
+          7z x target/sounds.zip -odist '-xr!*.gz' >/dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PanchitoStudio-windows-x64
+          path: dist/

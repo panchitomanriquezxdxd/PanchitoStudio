@@ -336,3 +336,64 @@ fn an_exported_song_passes_the_alignment_checks_and_reads_back() {
     assert_eq!(paths, ["Beat Kick.wav", "Beat Snare.wav", "Silent.wav"]);
     assert_eq!(back.song.channels[4].lanes[0].kind, LaneKind::Notes);
 }
+
+/// A 12-byte parameter record (event 225).
+fn rec(pid: u8, loc: u16, v: i32) -> Vec<u8> {
+    let mut r = vec![0u8; 12];
+    r[4] = pid;
+    r[5] = 0x1F;
+    r[6..8].copy_from_slice(&loc.to_le_bytes());
+    r[8..12].copy_from_slice(&v.to_le_bytes());
+    r
+}
+
+#[test]
+fn insert_levels_slot_switches_ott_and_markers_are_imported() {
+    let records = [
+        rec(0, 0x7040, 0),
+        rec(1, 0x7040, 6400),
+        rec(0xC0, 0x7040, 6400),
+        rec(0xC1, 0x7040, -6400),
+    ]
+    .concat();
+    let bytes = flp(
+        96,
+        vec![
+            ev(id::VERSION, Value::var(b"21.2.3.4004\0".to_vec())),
+            ev(id::PAT_NEW, Value::U16(1)),
+            ev(id::PAT_NOTES, Value::var(note(0, 0, 96, 60, 100))),
+            ev(id::CH_NEW, Value::U16(0)),
+            ev(id::CH_TYPE, Value::U8(0)),
+            ev(id::CH_TARGET_BYTE, Value::U8(1)),
+            ev(148, Value::U32(0)),
+            ev(205, utf16("Intro")),
+            ev(148, Value::U32(384)),
+            ev(205, utf16("Drop")),
+            // The master's block, then insert 1 with OTT in its first slot.
+            ev(id::MX_OUTPUT, Value::U32(0)),
+            ev(id::PLUGIN_NAME, utf16("OTT")),
+            ev(id::MX_SLOT, Value::U16(0)),
+            ev(id::MX_OUTPUT, Value::U32(0)),
+            ev(id::MX_PARAMS, Value::var(records)),
+        ],
+    );
+    let song = import(&bytes, factory()).unwrap().song;
+    let channel = &song.channels[1];
+    let module = channel.rack.modules.last().unwrap();
+    assert_eq!(module.type_id, 36);
+    assert_eq!(module.params[0], 0.0);
+    assert_eq!(module.common.0[1], 0.5);
+    let plain = import(
+        &flp(
+            96,
+            vec![ev(id::CH_NEW, Value::U16(0)), ev(id::CH_TYPE, Value::U8(0))],
+        ),
+        factory(),
+    )
+    .unwrap()
+    .song;
+    assert!(channel.params.0[0] < plain.channels[1].params.0[0]);
+    assert!(channel.params.0[1] < 0.01);
+    let names: Vec<_> = song.sections.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Intro", "Drop"]);
+}
