@@ -30,6 +30,7 @@ mod multifx_delay;
 mod multifx_reverb;
 pub mod note_effects;
 pub mod ogg_writer;
+pub mod panchito_vocoder;
 pub mod pitcher;
 pub mod pitcher2;
 pub mod pitcher_synth;
@@ -113,6 +114,7 @@ pub fn effect_info(id: u16) -> Option<EffectInfo> {
         denoise::DENOISE => ("Denoise", denoise::PARAMS),
         half_time::HALF_TIME => ("Half Time", half_time::PARAMS),
         pitcher_synth::PITCHER_SYNTH => ("PitcherSynth", pitcher_synth::PARAMS),
+        panchito_vocoder::PANCHITO_VOCODER => ("Panchito Vocoder", panchito_vocoder::PARAMS),
         _ => return None,
     };
     Some(EffectInfo {
@@ -555,6 +557,16 @@ impl AudioEffect {
                 (
                     pitcher_synth::DEFAULTS.to_vec(),
                     Processor::PitcherSynth(Box::new(state)),
+                )
+            }
+            panchito_vocoder::PANCHITO_VOCODER => {
+                let state = panchito_vocoder::PanchitoVocoderState::new(
+                    &panchito_vocoder::DEFAULTS,
+                    sample_rate,
+                );
+                (
+                    panchito_vocoder::DEFAULTS.to_vec(),
+                    Processor::PanchitoVocoder(Box::new(state)),
                 )
             }
             half_time::HALF_TIME => {
@@ -1032,6 +1044,7 @@ enum Processor {
     Denoise(Box<denoise::DenoiseState>),
     HalfTime(Box<half_time::HalfTimeState>),
     PitcherSynth(Box<pitcher_synth::PitcherSynthState>),
+    PanchitoVocoder(Box<panchito_vocoder::PanchitoVocoderState>),
     Monitor,
 }
 
@@ -1078,6 +1091,7 @@ impl Processor {
             Self::DeEsser(state) => state.refresh(params, sample_rate),
             Self::Denoise(state) => state.refresh(params, sample_rate),
             Self::HalfTime(state) => state.refresh(params, sample_rate),
+            Self::PanchitoVocoder(state) => state.refresh(params, sample_rate),
             Self::PitcherSynth(state) => state.refresh(params, sample_rate),
             Self::Monitor => {}
         }
@@ -1159,6 +1173,7 @@ impl Processor {
             Self::DeEsser(state) => state.process_frame(l, r),
             Self::Denoise(state) => state.process_frame(l, r),
             Self::HalfTime(state) => state.process_frame(l, r),
+            Self::PanchitoVocoder(state) => state.process_frame(l, r),
             Self::PitcherSynth(state) => state.process_frame(l, r),
             Self::Monitor => (l, r),
         }
@@ -1221,6 +1236,7 @@ impl Processor {
             Self::DeEsser(state) => state.reset(),
             Self::Denoise(state) => state.reset(),
             Self::HalfTime(state) => state.reset(),
+            Self::PanchitoVocoder(state) => state.reset(),
             Self::PitcherSynth(state) => state.reset(),
             Self::Monitor => {}
         }

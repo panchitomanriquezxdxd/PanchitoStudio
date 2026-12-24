@@ -211,6 +211,7 @@ const SECTIONS: [(Option<&str>, &[Entry]); 7] = [
             M(13),
             M(honeydew_audio::half_time::HALF_TIME),
             M(honeydew_audio::pitcher_synth::PITCHER_SYNTH),
+            M(honeydew_audio::panchito_vocoder::PANCHITO_VOCODER),
             M(honeydew_audio::modulator::MODULATOR),
             M(4),
             M(14),

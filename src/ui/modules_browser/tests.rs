@@ -67,6 +67,7 @@ const SPEC: &[(&str, &[&str])] = &[
             "Flanger",
             "Half Time",
             "PitcherSynth",
+            "Panchito Vocoder",
             "Modulator",
             "MultiFX",
             "Phaser",
@@ -183,6 +184,7 @@ fn every_current_effect_is_listed_once_and_legacy_ids_never() {
             &params::DENOISE,
             &params::HALF_TIME,
             &params::PITCHER_SYNTH,
+            &params::PANCHITO_VOCODER,
         ])
         .filter(|m| !m.legacy)
         .map(|m| m.id)
@@ -297,6 +299,8 @@ fn search_keeps_matching_entries_and_hides_empty_sections() {
             "Paste",
             "FILTER",
             "Spacer",
+            "MISC",
+            "Panchito Vocoder",
             "LEMON STUDIO",
             "Lemon Parametric EQ"
         ],
@@ -969,6 +973,7 @@ fn top_level_lists_the_actions_then_the_instruments_then_the_effects_each_by_typ
             "Denoise",
             "Half Time",
             "PitcherSynth",
+            "Panchito Vocoder",
             "Lemon Balance",
             "Lemon Chorus",
             "Lemon Delay",

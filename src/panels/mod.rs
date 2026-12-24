@@ -475,6 +475,10 @@ pub fn panel_for(type_id: u16) -> Option<&'static Panel> {
             (honeydew_audio::denoise::DENOISE, fx::denoise::panel()),
             (honeydew_audio::half_time::HALF_TIME, fx::half_time::panel()),
             (
+                honeydew_audio::panchito_vocoder::PANCHITO_VOCODER,
+                fx::panchito_vocoder::panel(),
+            ),
+            (
                 honeydew_audio::pitcher_synth::PITCHER_SYNTH,
                 fx::pitcher_synth::panel(),
             ),

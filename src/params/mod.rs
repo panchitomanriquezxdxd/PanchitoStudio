@@ -19,6 +19,7 @@ mod inst_tests;
 mod instruments;
 mod lemon;
 mod modulator;
+mod panchito_vocoder;
 mod pitcher_synth;
 #[cfg(test)]
 mod spec_rows;
@@ -45,6 +46,8 @@ pub(crate) use instruments::GMSYNTH_WAVESHAPES;
 pub use lemon::MODULES as LEMON_MODULES;
 /// The Modulator, Honeydew's own effect (`honeydew_audio::modulator`).
 pub use modulator::MODULE as MODULATOR;
+/// Panchito Vocoder.
+pub use panchito_vocoder::MODULE as PANCHITO_VOCODER;
 /// PitcherSynth, PanchitoStudio's vocal effect.
 pub use pitcher_synth::MODULE as PITCHER_SYNTH;
 
@@ -328,6 +331,7 @@ pub fn module_spec(id: u16) -> Option<&'static ModuleSpec> {
             &DENOISE,
             &HALF_TIME,
             &PITCHER_SYNTH,
+            &PANCHITO_VOCODER,
         ])
         .find(|m| m.id == id)
 }

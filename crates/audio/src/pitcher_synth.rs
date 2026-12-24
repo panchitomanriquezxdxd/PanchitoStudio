@@ -27,12 +27,12 @@ const MAKEUP: f32 = 6.0;
 
 /// A band pass with 0 dB at its centre.
 #[derive(Clone, Copy, Default)]
-struct Band {
-    b0: f32,
-    a1: f32,
-    a2: f32,
-    z1: f32,
-    z2: f32,
+pub(crate) struct Band {
+    pub(crate) b0: f32,
+    pub(crate) a1: f32,
+    pub(crate) a2: f32,
+    pub(crate) z1: f32,
+    pub(crate) z2: f32,
 }
 
 impl Band {
@@ -48,7 +48,7 @@ impl Band {
         }
     }
 
-    fn run(&mut self, x: f32) -> f32 {
+    pub(crate) fn run(&mut self, x: f32) -> f32 {
         let y = self.b0 * x + self.z1;
         self.z1 = self.z2 - self.a1 * y;
         self.z2 = -self.b0 * x - self.a2 * y;
