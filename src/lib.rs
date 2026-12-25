@@ -40,8 +40,12 @@ pub mod zip;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod update;
 
-/// Display name, used for the window title, and the name of the app's data and settings folders.
-pub const APP_NAME: &str = "Honeydew";
+/// Display name, used for the window title and on screen.
+pub const APP_NAME: &str = "PanchitoStudio";
+
+/// The name of the app's data, settings and user folders. It stays what it was before [`APP_NAME`] changed, so songs
+/// and settings saved by earlier builds are still found.
+pub const DATA_NAME: &str = "Honeydew";
 
 /// The app's former name: its data and settings folders, and its web storage keys, were named after it.
 pub const LEGACY_APP_NAME: &str = "Studio";

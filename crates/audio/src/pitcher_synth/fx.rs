@@ -4,6 +4,7 @@
 use std::f32::consts::{PI, TAU};
 
 use super::*;
+use crate::biquad::flush;
 
 /// A state variable filter (trapezoidal), giving low, band and high pass at once.
 #[derive(Clone, Copy, Default)]
@@ -25,8 +26,8 @@ impl Svf {
         let high = (x - (self.k + g) * self.z1 - self.z2) / (1.0 + g * (g + self.k));
         let band = g * high + self.z1;
         let low = g * band + self.z2;
-        self.z1 = g * high + band;
-        self.z2 = g * band + low;
+        self.z1 = flush(g * high + band);
+        self.z2 = flush(g * band + low);
         (low, band, high)
     }
 }
@@ -47,7 +48,7 @@ impl Line {
 
     fn push(&mut self, frame: [f32; 2]) {
         self.head = (self.head + 1) % self.data.len();
-        self.data[self.head] = frame;
+        self.data[self.head] = frame.map(flush);
     }
 
     /// Channel `c`, `back` samples before the newest one.
@@ -197,7 +198,7 @@ impl Chain {
             let wet = self.ring(x);
             x = blend(x, wet, p[RING_MIX]);
         }
-        x
+        x.map(flush)
     }
 
     fn distort(&mut self, x: [f32; 2]) -> [f32; 2] {
@@ -220,7 +221,7 @@ impl Chain {
                 }
             };
             self.crush[c] = shaped / gain.sqrt().min(2.5);
-            self.tone[c] += (self.crush[c] - self.tone[c]) * cut;
+            self.tone[c] = flush(self.tone[c] + (self.crush[c] - self.tone[c]) * cut);
             out[c] = self.tone[c];
         }
         out

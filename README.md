@@ -41,5 +41,5 @@ FL Studio de PC). Las slide notes de un `.flp` se importan.
 ## Limitaciones
 
 - El actualizador de la app aún no funciona: instala las versiones nuevas a mano.
-- La carpeta de usuario y algunos textos internos todavía dicen "Honeydew".
+- Las carpetas de usuario y de datos se siguen llamando "Honeydew", para no perder las canciones ya guardadas.
 - La biblioteca de sonidos no está en el repositorio; `tools/fetch-sounds.sh` la descarga al compilar.

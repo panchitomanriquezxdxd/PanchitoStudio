@@ -3,6 +3,7 @@
 
 use std::f32::consts::TAU;
 
+use crate::biquad::flush;
 use crate::pitcher::{self, PitcherState};
 use crate::pitcher_synth::Band;
 
@@ -160,11 +161,15 @@ impl PanchitoVocoderState {
                     self.envelopes[i] += self.release * (level - self.envelopes[i]);
                 }
             }
+            self.envelopes[i] = flush(self.envelopes[i]);
             out += self.synthesis[i].run(carrier) * self.envelopes[i] * self.gains[i];
         }
         let robot = out * 6.0;
         let (wet, dry) = (self.params[WET], self.params[VOICE]);
-        (wet * robot + dry * left, wet * robot + dry * right)
+        (
+            flush(wet * robot + dry * left),
+            flush(wet * robot + dry * right),
+        )
     }
 
     pub fn reset(&mut self) {

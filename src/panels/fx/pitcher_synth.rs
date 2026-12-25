@@ -153,7 +153,7 @@ pub(in crate::panels) fn panel() -> Panel {
         hstack([
             toggle(81, "Delay").p(DELAY),
             toggle(82, "Sync").p(DELAY_SYNC),
-            knob(83, "Time").p(DELAY_TIME),
+            knob(83, "Time 1/8 dot").p(DELAY_TIME).label_fn(delay_time),
             knob(84, "Feedback").p(DELAY_FEEDBACK),
             knob(85, "Width").p(DELAY_WIDTH),
             knob(86, "Mix").p(DELAY_MIX),
@@ -169,6 +169,18 @@ pub(in crate::panels) fn panel() -> Panel {
         ])
         .show(Show::Tab(4)),
     ]))
+}
+
+/// Delay's `Time` with the note value it picks while synced; free, the knob's own value is all there is.
+fn delay_time(params: &[f32]) -> String {
+    const NOTES: [&str; 6] = ["1/32", "1/16", "1/8", "1/8 dot", "1/4", "1/2"];
+    if params[DELAY_SYNC] < 0.5 {
+        return "Time".into();
+    }
+    format!(
+        "Time {}",
+        NOTES[(params[DELAY_TIME] * 5.0).round() as usize]
+    )
 }
 
 /// Concentric wavy rings that swell with the module's output.

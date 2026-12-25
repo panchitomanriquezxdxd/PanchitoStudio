@@ -4,6 +4,7 @@
 
 use std::f32::consts::TAU;
 
+use crate::biquad::flush;
 use crate::pitcher::{self, PitcherState};
 
 mod fx;
@@ -154,8 +155,8 @@ impl Band {
 
     pub(crate) fn run(&mut self, x: f32) -> f32 {
         let y = self.b0 * x + self.z1;
-        self.z1 = self.z2 - self.a1 * y;
-        self.z2 = -self.b0 * x - self.a2 * y;
+        self.z1 = flush(self.z2 - self.a1 * y);
+        self.z2 = flush(-self.b0 * x - self.a2 * y);
         y
     }
 }
@@ -296,7 +297,7 @@ impl PitcherSynthState {
             dry[1] + mix * (wet[1] - dry[1]),
         ];
         let [l, r] = self.output(out, 0.5 * (dry[0] + dry[1]));
-        (l, r)
+        (flush(l), flush(r))
     }
 
     /// The corrected voice, replaced by the engines that are on: by as much as the loudest one's level.
@@ -331,11 +332,12 @@ impl PitcherSynthState {
         let p = &self.params;
         if p[GATE] > 0.0 {
             let fall = (-1.0 / (0.05 * self.sample_rate)).exp();
-            self.gate_env = input.abs().max(self.gate_env * fall);
+            self.gate_env = flush(input.abs().max(self.gate_env * fall));
             // -70..-10 dB.
             let threshold = 10.0_f32.powf((60.0 * p[GATE] - 70.0) / 20.0);
             let open = f32::from(self.gate_env > threshold);
-            self.gate_gain += (open - self.gate_gain) * (200.0 / self.sample_rate).min(1.0);
+            let step = (200.0 / self.sample_rate).min(1.0);
+            self.gate_gain = flush(self.gate_gain + (open - self.gate_gain) * step);
             l *= self.gate_gain;
             r *= self.gate_gain;
         }
@@ -379,7 +381,7 @@ impl PitcherSynthState {
             } else {
                 self.release
             };
-            self.envelopes[i] += follow * (level - self.envelopes[i]);
+            self.envelopes[i] = flush(self.envelopes[i] + follow * (level - self.envelopes[i]));
             out += self.carrier_bands[i].run(carrier) * self.envelopes[i];
         }
         out * MAKEUP

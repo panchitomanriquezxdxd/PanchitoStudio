@@ -3,6 +3,7 @@
 use std::f32::consts::TAU;
 
 use super::*;
+use crate::biquad::flush;
 
 /// Grains a [`Shifter`] can have sounding at once.
 const GRAINS: usize = 6;
@@ -164,7 +165,7 @@ impl Voices {
         self.head = (self.head + 1) % self.ring.len();
         self.ring[self.head] = voice;
         let fall = (-1.0 / (0.02 * self.sample_rate)).exp();
-        self.env = voice.abs().max(self.env * fall);
+        self.env = flush(voice.abs().max(self.env * fall));
         // The sung period; 5 ms grains on unvoiced sounds.
         let hz = if voiced > 0.0 { voiced } else { 200.0 };
         let period = (self.sample_rate / hz.clamp(60.0, 1500.0)).max(8.0);
@@ -200,7 +201,8 @@ impl Voices {
             true => voice,
             false => self.bio.run(&self.ring, self.head, period, 1.0, formant),
         };
-        self.bio_low += (body - self.bio_low) * (TAU * 2500.0 / self.sample_rate).min(1.0);
+        let step = (TAU * 2500.0 / self.sample_rate).min(1.0);
+        self.bio_low = flush(self.bio_low + (body - self.bio_low) * step);
         // Clarity: -100..+200 % of what is above 2.5 kHz added back.
         let clarity = (p[BIO_CLARITY] - 0.5) * if p[BIO_CLARITY] > 0.5 { 4.0 } else { 2.0 };
         let bright = body + clarity * (body - self.bio_low);
@@ -224,7 +226,7 @@ impl Voices {
         // Bats: a metallic comb.
         let echo = self.comb[self.comb_at];
         let out = self.held + 0.85 * p[DIGI_BATS] * echo;
-        self.comb[self.comb_at] = out;
+        self.comb[self.comb_at] = flush(out);
         self.comb_at = (self.comb_at + 1) % self.comb.len();
         // Spell: the loudness in steps of up to 60 ms, like a talking toy.
         if self.spell_left == 0 {
@@ -248,8 +250,8 @@ impl Voices {
         let driven = (source * gain).tanh() / gain.tanh() * 0.5;
         // Speaker: a two-pole low pass from 1 to 9 kHz.
         let cut = (TAU * 1000.0 * 9.0_f32.powf(p[TALK_SPEAKER]) / self.sample_rate).min(1.0);
-        self.talk_low[0] += (driven - self.talk_low[0]) * cut;
-        self.talk_low[1] += (self.talk_low[0] - self.talk_low[1]) * cut;
+        self.talk_low[0] = flush(self.talk_low[0] + (driven - self.talk_low[0]) * cut);
+        self.talk_low[1] = flush(self.talk_low[1] + (self.talk_low[0] - self.talk_low[1]) * cut);
         let carrier = self.talk_low[1];
         let mut out = 0.0;
         for i in 0..TALK_BANDS {
@@ -260,6 +262,7 @@ impl Voices {
                 40.0
             };
             self.talk_env[i] += (level - self.talk_env[i]) * (speed / self.sample_rate).min(1.0);
+            self.talk_env[i] = flush(self.talk_env[i]);
             out += self.talk_carrier[i].run(carrier) * self.talk_env[i];
         }
         out *= 7.0;
@@ -286,7 +289,6 @@ impl Voices {
     }
 
     pub(super) fn reset(&mut self) {
-        let sample_rate = self.sample_rate;
         self.ring.fill(0.0);
         self.comb.fill(0.0);
         (
@@ -309,6 +311,5 @@ impl Voices {
         {
             (band.z1, band.z2) = (0.0, 0.0);
         }
-        debug_assert!(sample_rate > 0.0);
     }
 }
