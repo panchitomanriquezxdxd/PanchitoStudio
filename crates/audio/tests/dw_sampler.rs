@@ -606,9 +606,9 @@ fn block_size_does_not_change_the_output() {
 }
 
 #[test]
-fn pitch_steps_play_and_match_on_the_fused_law() {
-    // s = trunc(fma_f32(v, 48, −24)), so v = f32(25/48) is +0 and v = f32(16/48) is −7, in the step and
-    // in zone matching. The key-49 zone has its own tone.
+fn pitch_knob_steps_play_and_match_their_semitone() {
+    // v = f32(25/48) is +1 and v = f32(16/48) is −8, in the step and in zone matching. The key-49 zone has its own
+    // tone.
     let zones = vec![
         zone(sine(441.0, 44_100, 2.0), keys(0, 48)),
         zone(
@@ -624,12 +624,12 @@ fn pitch_steps_play_and_match_on_the_fused_law() {
         dw.set_parameter(3, k / 48.0);
         pitch(&play(&mut dw, key, 1.0, 9600)[480..])
     };
-    // +0: key 48 stays in the key-48 zone at its root.
-    close(measure(25.0, 48), 441.0, 1e-4);
+    // +1: key 48 + 1 answers the key-49 zone, played at its root.
+    close(measure(25.0, 48), 300.0, 1e-4);
     // +2 at k = 26: key 47 + 2 answers the key-49 zone, played at its root.
     close(measure(26.0, 47), 300.0, 1e-4);
-    // −7 (not −8) at k = 16: key 56 − 7 answers the key-49 zone, played at its root.
-    close(measure(16.0, 56), 300.0, 1e-4);
+    // −8 at k = 16: key 57 − 8 answers the key-49 zone, played at its root.
+    close(measure(16.0, 57), 300.0, 1e-4);
 }
 
 #[test]

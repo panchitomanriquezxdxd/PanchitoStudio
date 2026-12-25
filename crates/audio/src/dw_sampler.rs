@@ -417,11 +417,17 @@ fn velocity_step(velocity: f32) -> i32 {
     velocity.mul_add(127.0, 0.5).trunc() as i32
 }
 
-/// Pitch (p3) in semitones: trunc(48·v − 24).
-/// One fused multiply-add in `f32`, so 9 of the 49 steps land just below their integer and play one
-/// semitone toward 0: k = 16, 19, 22 give −7, −4, −1 and k = 25 … 40 give 0, 3 … 15. The `%d` text uses it too.
+/// Pitch (p3) in semitones: 48·v − 24, truncated toward zero between steps. A value on a knob step (v = k/48)
+/// gives exactly k − 24: `f32` puts some of them just below their integer, which would otherwise play (and show)
+/// one semitone toward 0. The `%d` text uses it too.
 pub fn pitch_shift(v: f32) -> i32 {
-    v.mul_add(48.0, -24.0).trunc() as i32
+    let semitones = v.mul_add(48.0, -24.0);
+    let nearest = semitones.round();
+    if (semitones - nearest).abs() < 1e-4 {
+        nearest as i32
+    } else {
+        semitones.trunc() as i32
+    }
 }
 
 /// The amp envelope's full-scale time T = 0.001 + 10·v⁴ s.
@@ -1020,25 +1026,9 @@ mod tests {
     }
 
     #[test]
-    fn pitch_is_trunc_of_a_fused_48v_minus_24() {
-        // trunc(fma_f32(v, 48, −24)); at v = f32(k/48) nine steps land just below their integer.
-        let below = [
-            (16, -7),
-            (19, -4),
-            (22, -1),
-            (25, 0),
-            (28, 3),
-            (31, 6),
-            (34, 9),
-            (37, 12),
-            (40, 15),
-        ];
+    fn every_pitch_knob_step_is_its_own_semitone() {
         for k in 0..=48 {
-            let expected = below
-                .iter()
-                .find(|(at, _)| *at == k)
-                .map_or(k - 24, |(_, s)| *s);
-            assert_eq!(pitch_shift(k as f32 / 48.0), expected, "step {k}");
+            assert_eq!(pitch_shift(k as f32 / 48.0), k - 24, "step {k}");
         }
         // Between steps it truncates toward zero.
         assert_eq!(pitch_shift(0.5 + 1.7 / 48.0), 1);
