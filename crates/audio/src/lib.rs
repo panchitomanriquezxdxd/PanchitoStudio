@@ -1124,6 +1124,7 @@ impl Processor {
             Self::LemonReverb(state) => state.set_tempo(context.tempo_bpm),
             Self::Modulator(state) => state.prepare_block(context),
             Self::HalfTime(state) => state.prepare_block(context),
+            Self::PitcherSynth(state) => state.set_tempo(context.tempo_bpm),
             Self::Waveshaper(state) => {
                 state
                     .prepare_block(
