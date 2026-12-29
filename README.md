@@ -32,6 +32,12 @@ Al importar un `.flp`:
 En el piano roll, las notas pueden marcarse como *slide* (deslizan el tono de las notas que están sonando, como en
 FL Studio de PC). Las slide notes de un `.flp` se importan.
 
+## PitcherSynth
+
+- Todo en una pantalla: las cinco voces arriba, la corrección y la salida al centro y los efectos abajo.
+- Corrección de tono más estable: no salta entre dos notas, ignora lecturas sueltas erróneas y no cambia el tono de
+  las consonantes ni de la respiración.
+
 ## Plugins VST
 
 - **Windows:** VST2, VST3 y CLAP.

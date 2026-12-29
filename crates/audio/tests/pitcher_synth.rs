@@ -100,3 +100,42 @@ fn a_neutral_output_stage_and_custom_notes() {
     p[NOTE_C..=NOTE_B].fill(0.0);
     assert!(render(&p).0.is_finite());
 }
+
+/// A harmonic-rich voice following `hz(t)`, through the Pitcher as PitcherSynth sets it: how many times the held note
+/// changed after the first, and the last note held.
+fn held_notes(steady: bool, hz: impl Fn(f32) -> f32) -> (usize, f32) {
+    use honeydew_audio::pitcher::{DEFAULT_PARAMS, PitcherState};
+    let mut state = PitcherState::new(&DEFAULT_PARAMS, 48_000.0).unwrap();
+    state.set_steady(steady);
+    state.set_notes([true; 12]);
+    let (mut phase, mut held, mut changes) = (0.0_f32, 0.0_f32, 0);
+    for i in 0..96_000 {
+        phase = (phase + hz(i as f32 / 48_000.0) / 48_000.0).fract();
+        let t = phase * std::f32::consts::TAU;
+        let x = 0.3 * t.sin() + 0.15 * (2.0 * t).sin();
+        state.process_frame(x, x);
+        let now = state.held_frequency();
+        if now > 0.0 && (now - held).abs() > 1.0 {
+            changes += usize::from(held > 0.0);
+            held = now;
+        }
+    }
+    (changes, held)
+}
+
+#[test]
+fn a_voice_between_two_notes_does_not_flutter_and_a_new_note_is_followed() {
+    // Halfway between A3 and A#3, with a 10 cent vibrato.
+    let between = |t: f32| {
+        let cents = 50.0 + 10.0 * (t * 5.0 * std::f32::consts::TAU).sin();
+        220.0 * (cents / 1200.0).exp2()
+    };
+    let (loose, _) = held_notes(false, between);
+    let (steady, _) = held_notes(true, between);
+    assert!(loose > 4, "{loose}");
+    assert_eq!(steady, 0);
+    // A step up to C4 is still taken.
+    let (changes, held) = held_notes(true, |t| if t < 1.0 { 220.0 } else { 261.63 });
+    assert!(changes >= 1);
+    assert!((held - 261.63).abs() < 1.0, "{held}");
+}

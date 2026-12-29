@@ -184,8 +184,9 @@ pub struct PitcherSynthState {
 
 impl PitcherSynthState {
     pub fn new(params: &[f32], sample_rate: f32) -> Self {
-        let pitcher = PitcherState::new(&pitcher::DEFAULT_PARAMS, sample_rate)
+        let mut pitcher = PitcherState::new(&pitcher::DEFAULT_PARAMS, sample_rate)
             .expect("the Pitcher's defaults at a valid rate");
+        pitcher.set_steady(true);
         let latency = pitcher.latency_samples();
         let mut state = Self {
             params: DEFAULTS,
@@ -307,7 +308,8 @@ impl PitcherSynthState {
         let voiced = self.pitcher.voiced_frequency();
         if voiced > 0.0 {
             self.carrier_hz = match p[CORRECTION] >= 0.5 {
-                true => self.pitcher.target_for(voiced),
+                // The note the correction holds, so that the synths do not flutter either.
+                true => self.pitcher.held_frequency(),
                 false => voiced,
             };
         }

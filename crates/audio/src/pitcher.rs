@@ -40,6 +40,11 @@ pub struct PitcherState {
     stable_target: f32,
     /// The last analysis found a pitch (the tracked frequency holds through silence; this does not).
     voiced: bool,
+    /// [`Self::set_steady`].
+    steady: bool,
+    /// The last pitches found, for the median, and how many of them there are.
+    recent: [f32; MEDIAN],
+    recent_len: usize,
 }
 
 impl PitcherState {
@@ -63,9 +68,25 @@ impl PitcherState {
             notes: DEFAULT_NOTES,
             stable_target: 0.0,
             voiced: false,
+            steady: false,
+            recent: [0.0; MEDIAN],
+            recent_len: 0,
         };
         state.refresh(params, sample_rate)?;
         Ok(state)
+    }
+
+    /// Steadier correction (PitcherSynth's): the tracked pitch is the median of the last few found, so that a stray
+    /// reading (an octave jump) is not followed; the held note only changes once the voice is clearly closer to
+    /// another, so that a voice between two notes does not flutter; and unvoiced sound (consonants, breath) is left
+    /// at its own pitch.
+    pub fn set_steady(&mut self, steady: bool) {
+        self.steady = steady;
+    }
+
+    /// The note the correction is pulling towards, Hz; 0 before the first.
+    pub fn held_frequency(&self) -> f32 {
+        self.stable_target
     }
 
     pub fn parameters(&self) -> &[f32; 23] {
@@ -247,10 +268,27 @@ impl PitcherState {
         }
         match self.tracker.search(1500.0, LOWEST, 0.3) {
             Search::Waiting => {}
-            Search::Pitch(hz) => (self.tracked_frequency, self.voiced) = (hz, true),
-            Search::Unvoiced | Search::Edge => self.voiced = false,
+            Search::Pitch(hz) => {
+                let hz = if self.steady { self.median(hz) } else { hz };
+                (self.tracked_frequency, self.voiced) = (hz, true);
+            }
+            Search::Unvoiced | Search::Edge => {
+                self.voiced = false;
+                self.recent_len = 0;
+            }
         }
         self.target_ratio = self.hold_target();
+    }
+
+    /// The median of the last [`MEDIAN`] pitches found since the voice started, `hz` the newest.
+    fn median(&mut self, hz: f32) -> f32 {
+        self.recent.copy_within(0..MEDIAN - 1, 1);
+        self.recent[0] = hz;
+        self.recent_len = (self.recent_len + 1).min(MEDIAN);
+        let mut sorted = self.recent;
+        let sorted = &mut sorted[..self.recent_len];
+        sorted.sort_unstable_by(f32::total_cmp);
+        sorted[sorted.len() / 2]
     }
 
     /// The target over the tracked frequency, holding the last target while Stability covers the new one.
@@ -258,7 +296,13 @@ impl PitcherState {
         if self.tracked_frequency <= 0.0 {
             return 1.0;
         }
+        if self.steady && !self.voiced {
+            return 1.0;
+        }
         let target = self.target_for(self.tracked_frequency);
+        if self.steady && self.stable_target > 0.0 && self.keeps_note(target) {
+            return self.stable_target / self.tracked_frequency;
+        }
         if self.params[8] > 0.0
             && self.stable_target > 0.0
             && (12.0 * (target / self.stable_target).log2()).abs() < self.params[8] * 0.5
@@ -270,7 +314,14 @@ impl PitcherState {
         }
     }
 
+    /// The voice is not yet [`STICKY`] semitones closer to `target` than to the held note.
+    fn keeps_note(&self, target: f32) -> bool {
+        let from = |note: f32| (12.0 * (self.tracked_frequency / note).log2()).abs();
+        from(self.stable_target) < from(target) + STICKY
+    }
+
     pub fn reset(&mut self) {
+        self.recent_len = 0;
         for channel in &mut self.history {
             channel.fill(0.0);
         }
@@ -287,6 +338,12 @@ impl PitcherState {
         self.stable_target = 0.0;
     }
 }
+
+/// How many pitches [`PitcherState::set_steady`] takes the median of (one every 64 samples).
+const MEDIAN: usize = 5;
+
+/// How many semitones closer to another note a steady voice has to be before the held note changes.
+const STICKY: f32 = 0.4;
 
 /// The lowest pitch the Pitcher tracks, Hz.
 const LOWEST: f32 = 55.0;
